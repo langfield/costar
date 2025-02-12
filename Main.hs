@@ -2,6 +2,7 @@
 
 module Main where
 
+import Control.Monad
 import Data.List (intercalate, transpose)
 
 type Board = [[String]]
@@ -9,9 +10,8 @@ type Board = [[String]]
 defaultBoard :: Board
 defaultBoard = replicate 3 (replicate 3 " ")
 
-printBoard :: Board -> IO ()
-printBoard board = do
-    putStrLn $ intercalate "\n-+-+-\n" (map (intercalate "|") board)
+printBoard :: Board -> String
+printBoard = intercalate "\n-+-+-\n" . map (intercalate "|")
 
 isValidMove :: Board -> Int -> Int -> Bool
 isValidMove board row col =
@@ -45,7 +45,7 @@ checkWinner board player =
 
 playGame :: Board -> String -> IO ()
 playGame board currentPlayer = do
-    printBoard board
+    putStrLn $ printBoard board
     putStrLn $ "Player " ++ currentPlayer ++ ", enter your move (row and column separated by a space):"
     input <- getLine
     let [row, col] = map read (words input)
@@ -54,7 +54,7 @@ playGame board currentPlayer = do
             let newBoard = makeMove board row col currentPlayer
             if checkWinner newBoard currentPlayer
                 then do
-                    printBoard newBoard
+                    putStrLn $ printBoard newBoard
                     putStrLn $ "Player " ++ currentPlayer ++ " wins!"
                 else playGame newBoard (if currentPlayer == "X" then "O" else "X")
         else do
@@ -65,3 +65,24 @@ main :: IO ()
 main = do
     putStrLn "Welcome to Tic Tac Toe!"
     playGame defaultBoard "X"
+
+type Coord = Int
+data Player = X | O deriving (Eq, Show)
+
+data State = Won Player | Draw | Retry Player Board | Continue Player Board deriving (Eq, Show)
+
+data Input = Init | Stop | Input Player Board String deriving (Eq, Show)
+
+prompt :: State -> IO Input
+prompt Draw               = Stop <$ putStrLn "Draw!"
+prompt (Won who)          = Stop <$ putStrLn ("Player " ++ show who ++ " wins!")
+prompt (Retry who xss)    = Input who xss <$> getLine <* putStrLn "Invalid move. Try again."
+prompt (Continue who xss) = Input who xss <$> getLine
+
+update :: Player -> Board -> String -> State
+update who xss s = Draw
+
+loop :: Input -> IO ()
+loop Stop              = pure ()
+loop Init              = prompt (Continue X defaultBoard) >>= loop
+loop (Input who xss s) = prompt (update who xss s)        >>= loop
