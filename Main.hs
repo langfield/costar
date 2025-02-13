@@ -1,48 +1,45 @@
 -- A simple Haskell program to implement a text-based Tic Tac Toe game
-
 module Main where
 
 import Control.Arrow ((>>>))
-import Data.List
-import Data.Maybe
-import Data.Functor
+import Data.List (intercalate, transpose)
+import Data.Maybe (mapMaybe)
+import Data.Functor ((<&>))
 
 import Numeric.Natural (Natural)
+
+import Text.Read (readMaybe)
 
 type Board = [[String]]
 type Input = [Natural]
 data Player = X | O deriving (Eq, Show)
-data Result = Old Board | New Board deriving (Eq, Show)
 
-defaultBoard :: Board
-defaultBoard = replicate 3 (replicate 3 " ")
-
-set :: Natural -> (a -> Maybe a) -> [a] -> Maybe [a]
-set _ _ []     = Just []
+set :: Applicative f => Natural -> (a -> f a) -> [a] -> f [a]
+set _ _ []     = pure []
 set 0 f (x:xs) = f x  <&> (:xs)
 set i f (x:xs) = (x:) <$> set (i-1) f xs
 
-move :: Player -> Board -> Input -> Result
-move who board [i,j] = maybe (Old board) New $ (set i . set j) (place (show who)) board
-move _   board _     = Old board
-
-place :: String -> String -> Maybe String
-place s " " = Just s
-place _  _  = Nothing
+move :: Player -> Board -> Input -> Maybe Board
+move who board input
+  | [i,j] <- input = (set i . set j) place board
+  | otherwise      = Nothing
+  where
+    place " " = Just (show who)
+    place  _  = Nothing
 
 won :: Player -> Board -> Bool
 won who board
-  | any rowWin board = True
-  | any rowWin (transpose board) = True
-  | rowWin [board !!! (i,i) | i <- [0..2]] = True
-  | rowWin [board !!! (i,2-i) | i <- [0..2]] = True
+  | any isWin board = True
+  | any isWin (transpose board) = True
+  | isWin [board !!! (i,i)   | i <- [0..2]] = True
+  | isWin [board !!! (i,2-i) | i <- [0..2]] = True
   | otherwise = False
   where
-    rowWin = all (== show who)
+    isWin = all (== show who)
     xss !!! (i,j) = xss !! i !! j
 
 prompt :: Player -> IO Input
-prompt who = putStrLn msg >> getLine <&> parse
+prompt who = putStrLn msg >> getLine <&> (words >>> mapMaybe readMaybe >>> filter (<= 2))
   where msg = "Player " ++ show who ++ ", enter your move (row and column separated by a space):"
 
 loop :: Player -> Board -> IO ()
@@ -55,13 +52,9 @@ loop who board
     isDraw = all (all (`elem` [show X, show O]))
     printBoard = putStrLn $ intercalate "\n-+-+-\n" $ map (intercalate "|") board
 
-validate :: Player -> Result -> IO ()
-validate who (Old board ) = putStrLn "Invalid move. Try again." >> loop who board
-validate X   (New board') = loop O board'
-validate O   (New board') = loop X board'
-
-parse :: String -> [Natural]
-parse = filter (<= 2) . map read . words
+    validate _ Nothing = putStrLn "Invalid move. Try again." >> loop who board
+    validate X (Just board') = loop O board'
+    validate O (Just board') = loop X board'
 
 main :: IO ()
-main = putStrLn "Welcome to Tic Tac Toe!" >> loop X defaultBoard
+main = putStrLn "Welcome to Tic Tac Toe!" >> loop X [[" ", " ", " "],[" ", " ", " "],[" ", " ", " "]]
