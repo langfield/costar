@@ -2,16 +2,15 @@
 
 module Main where
 
-import Control.Monad
-
-import Data.List (intercalate, transpose)
-import Data.Functor ((<&>))
+import Data.List
+import Data.Functor
 
 import Numeric.Natural (Natural)
 
-import Text.Read (readMaybe)
-
 type Board = [[String]]
+type Input = [Natural]
+data Player = X | O deriving (Eq, Show)
+data Result = Start | Invalid | Go Board deriving (Eq, Show)
 
 defaultBoard :: Board
 defaultBoard = replicate 3 (replicate 3 " ")
@@ -19,80 +18,44 @@ defaultBoard = replicate 3 (replicate 3 " ")
 printBoard :: Board -> String
 printBoard = intercalate "\n-+-+-\n" . map (intercalate "|")
 
-isValidMove :: Board -> Int -> Int -> Bool
-isValidMove board row col =
-  let isInBounds = row >= 0 && row < 3 && col >= 0 && col < 3
-      isEmptySpace = (board !! row !! col == " ")
-   in isInBounds && isEmptySpace
+set :: Natural -> (a -> Maybe a) -> [a] -> Maybe [a]
+set _ _ []     = Just []
+set 0 f (x:xs) = f x  <&> (:xs)
+set i f (x:xs) = (x:) <$> set (i-1) f xs
 
+move :: Player -> Input -> [[String]] -> Maybe [[String]]
+move who [i,j] = (set i . set j) (place (show who))
+move _   _     = const Nothing
 
-makeMove :: Board -> Int -> Int -> String -> Board
-makeMove board row col player =
-  zipWith
-    ( \rowIndex curRow ->
-        zipWith
-          ( \colIndex val ->
-              if row == rowIndex && col == colIndex
-                then player
-                else val
-          )
-          [0 ..]
-          curRow
-    )
-    [0 ..]
-    board
+place :: String -> String -> Maybe String
+place s " " = Just s
+place _  _  = Nothing
 
-checkWinner :: Board -> String -> Bool
-checkWinner board player =
-    any (all (== player)) board || -- Rows
-    any (all (== player)) (transpose board) || -- Columns
-    all (== player) [board !! i !! i | i <- [0..2]] || -- Diagonal
-    all (== player) [board !! i !! (2 - i) | i <- [0..2]] -- Anti-diagonal
+won :: Player -> Board -> Bool
+won who board
+  | any rowWin board = True
+  | any rowWin (transpose board) = True
+  | rowWin [board !!! (i,i) | i <- [0..2]] = True
+  | rowWin [board !!! (i,2-i) | i <- [0..2]] = True
+  | otherwise = False
+  where
+    rowWin = all (== show who)
+    xss !!! (i,j) = xss !! i !! j
 
-playGame :: Board -> String -> IO ()
-playGame board currentPlayer = do
-    putStrLn $ printBoard board
-    putStrLn $ "Player " ++ currentPlayer ++ ", enter your move (row and column separated by a space):"
-    input <- getLine
-    let [row, col] = map read (words input)
-    if isValidMove board row col
-        then do
-            let newBoard = makeMove board row col currentPlayer
-            if checkWinner newBoard currentPlayer
-                then do
-                    putStrLn $ printBoard newBoard
-                    putStrLn $ "Player " ++ currentPlayer ++ " wins!"
-                else playGame newBoard (if currentPlayer == "X" then "O" else "X")
-        else do
-            putStrLn "Invalid move. Try again."
-            playGame board currentPlayer
-
-type Input = [Natural]
-
-data Player = X | O deriving (Eq, Show)
-data Result = Start | Invalid | Go Board deriving (Eq, Show)
-
-prompt :: Player -> IO String
-prompt who = putStrLn ("Player " ++ show who ++ ", enter your move (row and column separated by a space):") >> getLine
+prompt :: Player -> IO Input
+prompt who = putStrLn msg >> getLine <&> parse
+  where msg = "Player " ++ show who ++ ", enter your move (row and column separated by a space):"
 
 loop :: Player -> Board -> Input -> IO ()
 loop who board input
-  | isDraw  board = putStrLn "Draw!"
-  | X `won` board = putStrLn "Player X wins!"
-  | O `won` board = putStrLn "Player O wins!"
-  | Nothing     <- result = invalid >> prompt who' >>= loop who' board  . parse
-  | Just board' <- result =            prompt who' >>= loop who' board' . parse
+  | isDraw  board = putStrLn (printBoard board) >> putStrLn "Draw!"
+  | X `won` board = putStrLn (printBoard board) >> putStrLn "Player X wins!"
+  | O `won` board = putStrLn (printBoard board) >> putStrLn "Player O wins!"
+  | Nothing     <- move who input board = loop who  board  =<< prompt who  <* putStrLn "Invalid move. Try again."
+  | Just board' <- move who input board = loop who' board' =<< prompt who'
   where
-    who'    = next who
-    result  = play who input board
-    invalid = putStrLn "Invalid move. Try again."
-
-won = undefined
-next = undefined
-isDraw = undefined
-
-play :: Player -> Input -> Board -> Maybe Board
-play = undefined
+    who' = if who == X then O else X
+    isDraw = all (all (`notElem` [show X, show O]))
 
 parse :: String -> [Natural]
 parse = filter (<= 2) . map read . words
