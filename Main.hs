@@ -3,8 +3,12 @@
 module Main where
 
 import Control.Monad
+
 import Data.List (intercalate, transpose)
+import Data.Functor ((<&>))
+
 import Numeric.Natural (Natural)
+
 import Text.Read (readMaybe)
 
 type Board = [[String]]
@@ -63,46 +67,35 @@ playGame board currentPlayer = do
             putStrLn "Invalid move. Try again."
             playGame board currentPlayer
 
-type Coord = (Natural, Natural)
+type Input = [Natural]
+
 data Player = X | O deriving (Eq, Show)
+data Result = Start | Invalid | Go Board deriving (Eq, Show)
 
-data State = Won Player | Draw | Retry Player Board | Continue Player Board deriving (Eq, Show)
+prompt :: Player -> IO String
+prompt who = putStrLn ("Player " ++ show who ++ ", enter your move (row and column separated by a space):") >> getLine
 
-data Input = Init | Stop | Input Player Board String deriving (Eq, Show)
+loop :: Player -> Board -> Input -> IO ()
+loop who board input
+  | isDraw  board = putStrLn "Draw!"
+  | X `won` board = putStrLn "Player X wins!"
+  | O `won` board = putStrLn "Player O wins!"
+  | Nothing     <- result = invalid >> prompt who' >>= loop who' board  . parse
+  | Just board' <- result =            prompt who' >>= loop who' board' . parse
+  where
+    who'    = next who
+    result  = play who input board
+    invalid = putStrLn "Invalid move. Try again."
 
--- data Result = Won Player | Draw | Unfinished Player Board deriving (Eq, Show)
+won = undefined
+next = undefined
+isDraw = undefined
 
-prompt :: Player -> IO ()
-prompt who = putStrLn $ "Player " ++ show who ++ ", enter your move (row and column separated by a space):"
+play :: Player -> Input -> Board -> Maybe Board
+play = undefined
 
-talk :: State -> IO Input
-talk Draw               = Stop <$ putStrLn "Draw!"
-talk (Won who)          = Stop <$ putStrLn ("Player " ++ show who ++ " wins!")
-talk (Retry who xss)    = Input who xss <$> getLine <* prompt who <* putStrLn "Invalid move. Try again."
-talk (Continue who xss) = Input who xss <$> getLine <* prompt who
-
-winner :: Board -> Maybe Player
-winner = undefined
-
--- classify :: Board -> Result
-
-move :: Player -> Board -> Maybe Coord -> State
-move player xss mcoord =
-  case winner xss of
-    Just X -> Won X
-    Just O -> Won O
-    Nothing -> Draw
-
-parse :: String -> Maybe Coord
-parse s =
-  case map read (words s) of
-    [i,j] | i < 3 && j < 3 -> Just (i,j)
-    _ -> Nothing
-
-loop :: Input -> IO ()
-loop Stop              = pure ()
-loop Init              = talk (Continue X defaultBoard) >>= loop
-loop (Input who xss s) = talk (move who xss (parse s))  >>= loop
+parse :: String -> [Natural]
+parse = filter (<= 2) . map read . words
 
 main :: IO ()
-main = putStrLn "Welcome to Tic Tac Toe!" >> loop Init
+main = putStrLn "Welcome to Tic Tac Toe!" >> prompt X >> getLine >>= loop X defaultBoard . parse
