@@ -4,6 +4,8 @@ module Main where
 
 import Control.Monad
 import Data.List (intercalate, transpose)
+import Numeric.Natural (Natural)
+import Text.Read (readMaybe)
 
 type Board = [[String]]
 
@@ -61,28 +63,46 @@ playGame board currentPlayer = do
             putStrLn "Invalid move. Try again."
             playGame board currentPlayer
 
-main :: IO ()
-main = do
-    putStrLn "Welcome to Tic Tac Toe!"
-    playGame defaultBoard "X"
-
-type Coord = Int
+type Coord = (Natural, Natural)
 data Player = X | O deriving (Eq, Show)
 
 data State = Won Player | Draw | Retry Player Board | Continue Player Board deriving (Eq, Show)
 
 data Input = Init | Stop | Input Player Board String deriving (Eq, Show)
 
-prompt :: State -> IO Input
-prompt Draw               = Stop <$ putStrLn "Draw!"
-prompt (Won who)          = Stop <$ putStrLn ("Player " ++ show who ++ " wins!")
-prompt (Retry who xss)    = Input who xss <$> getLine <* putStrLn "Invalid move. Try again."
-prompt (Continue who xss) = Input who xss <$> getLine
+-- data Result = Won Player | Draw | Unfinished Player Board deriving (Eq, Show)
 
-update :: Player -> Board -> String -> State
-update who xss s = Draw
+prompt :: Player -> IO ()
+prompt who = putStrLn $ "Player " ++ show who ++ ", enter your move (row and column separated by a space):"
+
+talk :: State -> IO Input
+talk Draw               = Stop <$ putStrLn "Draw!"
+talk (Won who)          = Stop <$ putStrLn ("Player " ++ show who ++ " wins!")
+talk (Retry who xss)    = Input who xss <$> getLine <* prompt who <* putStrLn "Invalid move. Try again."
+talk (Continue who xss) = Input who xss <$> getLine <* prompt who
+
+winner :: Board -> Maybe Player
+winner = undefined
+
+-- classify :: Board -> Result
+
+move :: Player -> Board -> Maybe Coord -> State
+move player xss mcoord =
+  case winner xss of
+    Just X -> Won X
+    Just O -> Won O
+    Nothing -> Draw
+
+parse :: String -> Maybe Coord
+parse s =
+  case map read (words s) of
+    [i,j] | i < 3 && j < 3 -> Just (i,j)
+    _ -> Nothing
 
 loop :: Input -> IO ()
 loop Stop              = pure ()
-loop Init              = prompt (Continue X defaultBoard) >>= loop
-loop (Input who xss s) = prompt (update who xss s)        >>= loop
+loop Init              = talk (Continue X defaultBoard) >>= loop
+loop (Input who xss s) = talk (move who xss (parse s))  >>= loop
+
+main :: IO ()
+main = putStrLn "Welcome to Tic Tac Toe!" >> loop Init
