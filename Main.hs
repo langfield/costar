@@ -6,11 +6,11 @@ main :: IO ()
 main = play ["_","_","_","_","_","_","_","_","_"] X
 
 play :: [String] -> Player -> IO ()
-play boxes player = do
-  putStrLn $ "\n012\n345\n678\n\n" ++ unlines [concat (take 3 (drop k boxes)) | k <- [0,3,6]]
-  go boxes player
+play grid who = do
+  putStrLn $ "\n012\n345\n678\n\n" ++ unlines [concat (take 3 (drop k grid)) | k <- [0,3,6]]
+  go grid
   where
-    go board who
+    go board
       | X   `won`     board = putStrLn "X wins!"
       | O   `won`     board = putStrLn "O wins!"
       | "_" `notElem` board = putStrLn "Draw!"
