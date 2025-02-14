@@ -1,27 +1,28 @@
-import Data.Maybe
 import Text.Read
 
-main :: IO ()
-main = play "_________" 'X'
+data Player = X | O deriving (Eq, Show)
 
-play :: String -> Char -> IO ()
-play xss player = do
-  putStrLn $ unlines [ take 3 (drop (3 * r) xss) | r <- [0, 3, 6] ]
-  go xss player
+main :: IO ()
+main = play (replicate 9 "_") X
+
+play :: [String] -> Player -> IO ()
+play zs player = do
+  -- putStrLn "\n123\n456\n789\n"
+  putStrLn $ unlines [ concat (take 3 (drop r zs)) | r <- [0, 3, 6] ]
+  go zs player
   where
     go board who
-      | win 'X' board = putStrLn "Player X wins!"
-      | win 'O' board = putStrLn "Player O wins!"
-      | '_' `notElem` board = putStrLn "Draw!"
-      | otherwise = putStrLn ("Player " ++ [who] ++ "move:") >> getLine >>= \input -> do
-          case filter (<3) . mapMaybe readMaybe . words $ input of
-            [i,j] | (xs, '_':ys) <- splitAt (3*i+j) board -> play (xs ++ (who:ys)) (opp who)
+      | win X board = putStrLn "Player X wins!"
+      | win O board = putStrLn "Player O wins!"
+      | "_" `notElem` board = putStrLn "Draw!"
+      | otherwise = putStrLn ("Player " ++ show who ++ " move:") >> getLine >>= \input ->
+          case readMaybe $ "(" ++ input ++ ")" of
+            Just (i,j)
+              | 0 <= i && 0 <= j && i <= 2 && j <= 2
+              , (xs, "_":ys) <- splitAt (3*i+j) board
+                -> play (xs ++ [show who] ++ ys) (if who == X then O else X)
             _ -> putStrLn "Invalid input/move" >> play board who
 
-opp :: Char -> Char
-opp 'X' = 'O'
-opp _   = 'X'
-
-win :: Char -> String -> Bool
-win who board = any (\(i,j,k) -> all (== who) [board !! i, board !! j, board !! k])
+win :: Player -> [String] -> Bool
+win who board = any (\(i,j,k) -> all (== show who) [board !! i, board !! j, board !! k])
   [(0,1,2),(3,4,5),(6,7,8),(0,3,6),(1,4,7),(2,5,8),(0,4,8),(2,4,6)]
